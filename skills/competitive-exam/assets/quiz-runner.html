@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Competitive Exam • Offline quiz</title>
+<style>
+:root{color-scheme:light dark;--accent:#2563eb;--bg:#f5f7fa;--card:#fff;--ink:#172033;--muted:#576276;--line:#cad2df;--chosen:#e4edff}
+@media(prefers-color-scheme:dark){:root{--bg:#111827;--card:#1f2937;--ink:#f8fafc;--muted:#bbc5d6;--line:#475569;--chosen:#243d71;--accent:#86b0ff}}
+*{box-sizing:border-box}body{font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink);margin:0}main{max-width:720px;margin:auto;padding:18px 14px 44px}
+h1{font-size:25px;margin:0 0 14px}h2{font-size:20px;margin:0 0 12px}p{margin:8px 0}section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+button,input,textarea{font:inherit}button{border:1px solid var(--line);border-radius:10px;padding:11px 15px;background:var(--card);color:var(--ink);cursor:pointer;min-height:44px}
+button.primary{background:#2459ce;color:white;border-color:#2459ce}button:disabled{opacity:.55;cursor:default}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+textarea{width:100%;min-height:150px;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);color:var(--ink)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.muted{color:var(--muted);font-size:14px}.timer{font-variant-numeric:tabular-nums;font-size:21px;font-weight:700}
+#choices{display:grid;gap:9px;margin:15px 0}.choice{text-align:left;overflow-wrap:anywhere;white-space:pre-wrap;width:100%;display:flex;gap:10px}.choice[aria-pressed="true"]{border:2px solid var(--accent);background:var(--chosen)}
+#nav{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;margin:12px 0}#nav button{padding:8px}#nav button.answered{background:var(--chosen);border-color:var(--accent)}#nav button[aria-current="true"]{outline:2px solid var(--accent)}
+#prompt{white-space:pre-wrap;overflow-wrap:anywhere}.error{color:#b91c1c}@media(prefers-color-scheme:dark){.error{color:#fca5a5}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Competitive Exam</h1>
+<section id="setup">
+<h2>Load question set</h2>
+<label for="payload">Paste question-only JSON from your AI coach.</label>
+<textarea id="payload" spellcheck="false" placeholder='{"version":1,"set_id":"…","title":"…","duration_seconds":null,"items":[…]}'></textarea>
+<p><label for="file">Or open a JSON file</label> <input id="file" type="file" accept=".json,application/json"></p>
+<div class="row"><span id="loadInfo" class="muted"></span><button id="load" class="primary" type="button">Load</button></div>
+<p id="error" class="error" role="alert"></p>
+<div id="ready" hidden><p id="details"></p><button id="start" class="primary" type="button">Start</button></div>
+<p class="muted">Works offline. Keep this tab open during your attempt. Answers are copied back to your coach after finishing.</p>
+</section>
+<section id="exam" hidden>
+<div class="row"><h2 id="title"></h2><span class="timer" id="clock" aria-label="Timer"></span></div>
+<div class="row muted"><span id="position"></span><span id="count"></span></div>
+<p id="prompt"></p><div id="choices" role="group" aria-label="Answer choices"></div>
+<div class="row"><button id="prev">Previous</button><button id="clear">Clear / skip</button><button id="next" class="primary">Next</button></div>
+<details><summary>Review questions</summary><div id="nav"></div></details>
+<div class="row"><span class="muted" id="notice" role="status"></span><button id="finish" class="primary">Finish</button></div>
+</section>
+<section id="confirm" hidden>
+<h2>Submit your attempt?</h2><p id="confirmText"></p><div class="row"><button id="back">Keep reviewing</button><button id="submit" class="primary">Submit</button></div>
+</section>
+<section id="receipt" hidden>
+<h2 id="doneTitle">Attempt finished</h2><p id="doneText"></p>
+<label for="result">Copy this submission back into the same AI chat to grade and record it.</label>
+<textarea id="result" readonly spellcheck="false"></textarea>
+<div class="row"><span id="copyStatus" class="muted" role="status"></span><button id="download">Save JSON</button><button id="copy" class="primary">Copy submission</button></div>
+</section>
+</main>
+<script>
+"use strict";
+// Pure data/timing functions; tested independently using Node.
+function validatePayload(p) {
+  const str=v=>typeof v==="string"&&v.trim().length>0;
+  if(!p||p.version!==1||!str(p.set_id)||!str(p.title)||!Array.isArray(p.items)||!p.items.length)throw Error("Invalid question set.");
+  if(p.duration_seconds!==null&&(!Number.isSafeInteger(p.duration_seconds)||p.duration_seconds<=0||p.duration_seconds>604800))throw Error("Invalid duration.");
+  const ids=new Set();
+  for(const q of p.items){
+    if(!q||!str(q.id)||ids.has(q.id)||!str(q.prompt)||!q.options||Array.isArray(q.options)||typeof q.options!=="object")throw Error("Invalid or duplicate question ID.");
+    if(Object.keys(q).some(k=>!["id","prompt","options"].includes(k)))throw Error("Only question IDs, prompts and options allowed; remove keys and notes.");
+    const o=Object.entries(q.options);
+    if(o.length<2||o.some(([k,v])=>!str(k)||!str(v))||new Set(o.map(([,v])=>v.trim().toLowerCase())).size!==o.length)throw Error("Invalid or duplicate choices.");
+    ids.add(q.id);
+  }
+  if(Object.keys(p).some(k=>!["version","set_id","title","duration_seconds","items"].includes(k)))throw Error("Unexpected payload fields.");
+  return p;
+}
+function timeState(start,duration,now){
+  const elapsed=Math.max(0,Math.floor((now-start)/1000));
+  return {elapsed:duration===null?elapsed:Math.min(elapsed,duration),remaining:duration===null?null:Math.max(0,duration-elapsed),expired:duration!==null&&now>=start+duration*1000};
+}
+function submission(p,answers,start,now){
+  const values=Object.create(null);
+  for(const q of p.items){const a=answers.get(q.id);values[q.id]=a!==undefined&&Object.prototype.hasOwnProperty.call(q.options,a)?a:null;}
+  return {set_id:p.set_id,answers:values,elapsed_seconds:timeState(start,p.duration_seconds,now).elapsed,timing_source:"runner"};
+}
+// END PURE FUNCTIONS
+const $=id=>document.getElementById(id);
+let paper=null,index=0,startAt=null,locked=false,answers=new Map(),timer=null;
+const txt=(id,v)=>{$(id).textContent=v};
+const show=(id,v)=>{$(id).hidden=!v};
+const format=s=>[Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(x=>String(x).padStart(2,"0")).join(":");
+$("file").addEventListener("change",async()=>{try{const f=$("file").files[0];if(f)$("payload").value=await f.text();}catch(e){txt("error",e.message);}});
+$("load").onclick=()=>{show("ready",false);paper=null;txt("error","");try{paper=validatePayload(JSON.parse($("payload").value));txt("details",paper.title+" · "+paper.items.length+" questions · "+(paper.duration_seconds===null?"Untimed":format(paper.duration_seconds)));show("ready",true);}catch(e){txt("error",e.message);}};
+$("start").onclick=()=>{if(!paper||startAt!==null)return;startAt=Date.now();show("setup",false);show("exam",true);txt("title",paper.title);render();tick();timer=setInterval(tick,250);};
+function tick(){if(startAt===null||locked)return;const t=timeState(startAt,paper.duration_seconds,Date.now());txt("clock",t.remaining===null?format(t.elapsed):format(t.remaining));if(t.expired)finalize(true);}
+function canEdit(){if(locked)return false;if(timeState(startAt,paper.duration_seconds,Date.now()).expired){finalize(true);return false;}return true;}
+function render(){
+  if(locked)return;const q=paper.items[index];txt("position",`Question ${index+1} of ${paper.items.length}`);txt("count",`${answers.size} answered`);txt("prompt",q.prompt);
+  $("choices").replaceChildren();
+  for(const [k,v] of Object.entries(q.options)){const b=document.createElement("button");b.className="choice";b.setAttribute("aria-pressed",String(answers.get(q.id)===k));b.textContent=k+". "+v;b.onclick=()=>{if(canEdit()){answers.set(q.id,k);render();}};$("choices").append(b);}
+  $("prev").disabled=index===0;$("next").disabled=index===paper.items.length-1;
+  $("nav").replaceChildren();
+  paper.items.forEach((x,i)=>{const b=document.createElement("button");b.textContent=String(i+1);b.className=answers.has(x.id)?"answered":"";b.setAttribute("aria-current",String(i===index));b.setAttribute("aria-label",`Question ${i+1}, ${answers.has(x.id)?"answered":"unanswered"}`);b.onclick=()=>{if(canEdit()){index=i;render();}};$("nav").append(b);});
+}
+$("prev").onclick=()=>{if(canEdit()&&index>0){index--;render();}};
+$("next").onclick=()=>{if(canEdit()&&index<paper.items.length-1){index++;render();}};
+$("clear").onclick=()=>{if(canEdit()){answers.delete(paper.items[index].id);render();}};
+$("finish").onclick=()=>{if(canEdit()){txt("confirmText",`${answers.size} answered, ${paper.items.length-answers.size} skipped. Your choices will be locked.`);show("confirm",true);$("submit").focus();}};
+$("back").onclick=()=>{if(canEdit())show("confirm",false);};
+$("submit").onclick=()=>{if(canEdit())finalize(false);};
+function finalize(expired){if(locked)return;locked=true;clearInterval(timer);const r=submission(paper,answers,startAt,Date.now());show("exam",false);show("confirm",false);show("receipt",true);txt("doneTitle",expired?"Time expired — answers locked":"Attempt finished");txt("doneText",`${answers.size} answered · ${paper.items.length-answers.size} skipped · ${format(r.elapsed_seconds)} elapsed`);$("result").value=JSON.stringify(r);$("copy").focus();}
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText($("result").value);txt("copyStatus","Copied.");}catch(e){$("result").focus();$("result").select();txt("copyStatus","Select and copy the submission.");}};
+$("download").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([$("result").value],{type:"application/json"}));a.download="exam-submission.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
+document.addEventListener("visibilitychange",tick);
+</script>
+</body>
+</html>

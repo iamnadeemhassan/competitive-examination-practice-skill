@@ -1,0 +1,11 @@
+interface:
+  display_name: Competitive Exam
+  short_description: Daily exam practice, revision and timed mocks
+  default_prompt: Use $competitive-exam to set up my competitive exam preparation.
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

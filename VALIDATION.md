@@ -1,0 +1,12 @@
+# Competitive Exam — validation, 2026-12-28
+
+- Personal skill frontmatter validation passed.
+- Portable `study_state.py`: 17 named checks passed (profile, grading, skip/void, net marks, idempotence, conflicting submission, spacing, atomic persistence, legacy history preservation, separate mode metrics, scheduled mock configuration, distinct practice slots, session-completion revision action, revision excluded from daily target, recorded timing and a synthetic 100-item mock).
+- `exam_evidence.py`: seven named checks passed on synthetic evidence (latest-ten selection, equal shift weighting, partial/missing isolation, fallback, duplicate entries, reconciled counts and unknown topics).
+- Offline runner: Node execution verified payload/key exclusion, question choice validation, countdown/expiry, receipt generation and JS syntax. Simulated DOM events checked selection, clear, navigation, confirmation, one receipt and deadline lock. A real headless browser was unavailable in the validation environment; actual mobile rendering and browser compatibility are not yet verified.
+- Independent scenario: WBPSC Clerkship 2024 Part I, Bengali practice/English subject, two 3-question sets; verified official scheme and penalty. Archive inventory identified two prior cycles and six shifts; historical sample of 28 items across two papers was inspected, but no full paper coding so no quantitative trends. Tested session summary 3/6 and revision CTA. Mock-start protocol passed; no actual full 100-question content-quality audit was performed.
+- Independent scenario: both small state exam and SSC CHSL, Hindi, free plain chat without web/files/code/timer/scheduler. Correctly asked missing exam identity/stage/timezone, offered provisional diagnostic and copyable progress, 40 practice questions/day, two weekly mocks, manual alarm and timer fallback. No false scheduling/persistence claim.
+- Included older profile/ledger compatibility; the full teaching workflow is removed, and legacy lesson checkpoints preserved without new entries.
+- Cross-host support is documentation-based. Actual free/paid plan UI testing, end-to-end ten-administration topic coding, predictive accuracy and live scheduling were not verified.
+
+Sources: [WBPSC scheme](https://psc.wb.gov.in/Download?param1=Clerkship2024-SchemeSyllabus.pdf&param2=advertisement), [WBPSC official question-paper archive](https://psc.wb.gov.in/previous_year_question_paper.jsp), [Agent Skills open format](https://agentskills.io/).
