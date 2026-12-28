@@ -1,8 +1,6 @@
-# AI Skills
+# Competitive Examination Practice Skill
 
-Open-source, reusable workflows for AI assistants.
-
-## Competitive Exam
+An open-source skill for competitive exam preparation, daily practice, revision and mock examinations.
 
 [Skill instructions](skills/competitive-exam/SKILL.md) · [Quick start for ordinary chat](CHAT-START.md) · [Offline quiz runner](skills/competitive-exam/assets/quiz-runner.html) · [Validation](VALIDATION.md)
 
